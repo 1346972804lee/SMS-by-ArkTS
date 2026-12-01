@@ -12,6 +12,19 @@ export enum ItemCategory {
   Other = "其他"
 }
 
+export const Category:string[] = [
+  '日常用品',
+  '药品',
+  '电器',
+  '贵重物品',
+  '证件',
+  '文件',
+  '衣物',
+  '保健品',
+  '配件',
+  '工具',
+  '其他']
+
 export class Item {
   id: string;
   name: string;

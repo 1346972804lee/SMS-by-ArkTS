@@ -1,5 +1,11 @@
 import { Item, ItemCategory } from './ItemModel';
 
+const isCountOk:(count:string)=>boolean = (count:string)=>{
+  const temp = count.trim()
+  if(!/^[0-9]+$/.test(temp)) return false
+  else return Number(temp)>=1
+}
+
 // 新增物品时弹出的对话框
 @CustomDialog
 export struct addDialog{
@@ -36,6 +42,12 @@ export struct addDialog{
           .onChange((value:string)=>{this.countText = value})
       }
         .width(`100%`)
+      // 第2.5行：如果用户输入的数量不合法，红字提示并禁用确定按钮
+      if(!isCountOk(this.countText)){
+        Text('数量必须是大于等于 1 的整数')
+          .fontSize(11)
+          .fontColor(Color.Red)
+      }
       // 第三行：类别 切换类别的按钮
       Row({space:10}){
         Text(`${this.category}`)
@@ -61,9 +73,10 @@ export struct addDialog{
         // 确定按钮：给addFn塞参数，以修改itemList
         Button(`确定`)
           .layoutWeight(1)
+          .enabled(isCountOk(this.countText))
           .onClick(async ()=>{
             const newId: string = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-            const newItem:Item = new Item(newId, this.name.trim(), this.location.trim(), Number(this.countText) || 1, this.category, this.note.trim())
+            const newItem:Item = new Item(newId, this.name.trim(), this.location.trim(), Number(this.countText), this.category, this.note.trim())
             await this.addFn(newItem)
             this.closeFn()
           })
@@ -116,6 +129,12 @@ export struct editdialog{
           .onChange((value:string)=>{this.countText = value})
       }
         .width(`100%`)
+      // 第2.5行：如果用户输入的数量不合法，红字提示并禁用确定按钮
+      if(!isCountOk(this.countText)){
+        Text('数量必须是大于等于 1 的整数')
+          .fontSize(11)
+          .fontColor(Color.Red)
+      }
       // 第三行：类别 切换类别的按钮
       Row({space:10}){
         Text(`${this.category}`)
@@ -138,12 +157,13 @@ export struct editdialog{
           .layoutWeight(1)
           .onClick(()=>{
             this.closeFn()})
-        // 确定按钮：给addFn塞参数，以修改itemList
+        // 确定按钮：给editFn塞参数，以修改itemList
         Button(`确定`)
           .layoutWeight(1)
+          .enabled(isCountOk(this.countText))
           .onClick(async ()=>{
             const keepId: string = this.targetItem ? this.targetItem.id : `${Date.now()}`;
-            const updatedItem:Item = new Item(keepId, this.name.trim(), this.location.trim(), Number(this.countText) || 1, this.category, this.note.trim())
+            const updatedItem:Item = new Item(keepId, this.name.trim(), this.location.trim(), Number(this.countText), this.category, this.note.trim())
             await this.editFn(updatedItem)
             this.closeFn()
           })

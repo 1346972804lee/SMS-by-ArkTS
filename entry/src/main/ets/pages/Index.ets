@@ -1,4 +1,4 @@
-import { Item, ItemCategory } from './ItemModel';
+import { Category, Item, ItemCategory } from './ItemModel';
 import { addDialog, editdialog } from './StorageDialogs';
 import { StorageDb } from './storageDb';
 import { common } from '@kit.AbilityKit';
@@ -16,24 +16,29 @@ struct Index {
     this.itemList = await this.db.queryAll()
   }
 
+  // 实现添加物品和编辑弹窗的
   dialogController:CustomDialogController|null = null
   editDialogController:CustomDialogController|null = null
   idRecorder:string = ""  //编辑功能要用的，用于记录ForEach传出来的参数
 
-  @State query: string = '';  // 全部变量记录搜索关键词
-  private clockIdRecorder:number = -1
-  private refreshSeqRecorder:number = -1
+  @State query: string = '';  // 维护用户实时输入
+  private appliedQuery:string = ""; // 确保用户真的点搜索了，才显示搜索结果：这个变量只在用户点击搜索按钮的时候被赋值
+  private refreshSeqRecorder:number = -1  // 用于确保页面显示用户最后发出的请求
+  @State appliedCategory:string = ""  // 用于记录用户的筛选类别
 
   // 将itemList改为符合当前筛选条件的
   refresh = async ():Promise<void> =>
   {
-    const kw = this.query.trim()
-    const seq = ++this.refreshSeqRecorder
-    // query不为空，即搜索框有词，itemList里面为符合搜索条件的记录
-    // query为空，即搜索框没词，itemList里面为所有记录
-    const list = kw===""? await this.db.queryAll() : await this.db.searchItems(kw)
-    if(this.refreshSeqRecorder !== seq) return ;
-    this.itemList = list
+    const seq = ++this.refreshSeqRecorder // 增加搜素守卫：确保以后发出的请求为准（只能保证读数据库的竞态不会发生）
+    let list:Item[] = []
+    const kw:string = this.appliedQuery.trim()
+    if(kw!=="" || this.appliedCategory!==""){
+      list = await this.db.dealSearchAndFilter(this.appliedQuery,this.appliedCategory)
+    }
+    else list = await this.db.queryAll()
+
+    if(this.refreshSeqRecorder !== seq) return ; // 增加搜素守卫：确保以后发出的请求为准（只能保证读数据库的竞态不会发生）
+    this.itemList = list // 触发重新渲染
   }
 
   // 删除记录
@@ -67,6 +72,36 @@ struct Index {
     return this.itemList.find((item:Item)=>{return item.id===this.idRecorder})
   }
 
+  // 数量旁边的 - 和 +
+  changeCountFn = async(id:string, delta:number):Promise<void> =>
+  {
+    await this.db.changeCount(id,delta)
+    await this.refresh()
+  }
+
+  // 生成下拉列表
+  menuElementGenerator = ():MenuElement[] =>
+  {
+    let list:MenuElement[] = []
+    list.push({
+      value:this.appliedCategory===""? "✓ 全部类别" : "全部类别",
+      action:()=>{
+        this.appliedCategory=""
+        this.refresh()
+      }
+    })
+    Category.forEach((oneCategory:string)=>{
+      list.push({
+        value: this.appliedCategory === oneCategory? `✓ ${oneCategory}` : `${oneCategory}`,
+        action:()=>{
+          this.appliedCategory = oneCategory
+          this.refresh()
+        }
+      })
+    })
+    return list
+  }
+
   // dialogController的builder的回调函数
   @Builder
   addDialogBuilder(){
@@ -91,98 +126,154 @@ struct Index {
         .fontSize(20)
         .fontWeight(FontWeight.Bold)
         .margin({top:20,bottom:10})
-      //搜索框
-      Search({placeholder:"搜索物品名称或位置"})
-        .width("90%")
-        .height(40)
-        .margin({bottom:15})
-        .onChange((value)=>{
-          this.query = value
-          clearTimeout(this.clockIdRecorder)
-          this.clockIdRecorder = setTimeout(()=>{this.refresh()},300)
-        })
-      //展示列表栏
-      List(){
-        //ForEach第一个参数：要操作的数组
-        ForEach(this.itemList, (item:Item)=>{
-          ListItem(){
-            Column(){
-              // 第一排
-              Row(){
-                Text(item.name)
-                  .fontSize(18)
-                  .fontWeight(FontWeight.Bold)
-                Text(item.category)
-                  .fontSize(12)
-                  .fontColor(Color.White)
-                  .backgroundColor(Color.Pink)
-                  .padding({top:6,bottom:6,left:6,right:6})
-                  .borderRadius(10)
+      // 搜索模块：输入栏  “x”  “搜索”按钮
+      Row(){
+        // 搜索输入框
+        Row(){
+          TextInput({placeholder:"搜索物品名称或位置",text:this.query})
+            .layoutWeight(1).height(40)
+            .onChange((value:string)=>{
+              this.query=value
+              if(value === ""){
+                this.appliedQuery = ""
+                this.refresh()
               }
+            })
+          Button("x")
+            .width(30).height(40).padding(0).fontSize(16).fontColor(Color.Gray).backgroundColor(Color.Transparent)
+            .onClick(()=>{
+              this.query = ""
+              this.appliedQuery = ""
+              this.refresh()
+            })
+        }
+          .layoutWeight(1).alignItems(VerticalAlign.Center)  // 搜索输入栏和“X”的布局
+        // 搜索按钮
+        Button("搜索")
+          .height('40')
+          .onClick(()=>{
+            this.appliedQuery = this.query
+            this.refresh()
+          })
+      }
+      .width('90%').margin({ bottom: 15 })  // 整个搜索模块的布局
+      // 筛选模块，单独一行靠右
+      Row() {
+        Button(this.appliedCategory === "" ? "筛选" : this.appliedCategory)
+          .height(40)
+          .fontSize(13)
+          .padding({ left: 14, right: 14 })
+          .backgroundColor(this.appliedCategory === "" ? Color.White : Color.Pink)
+          .fontColor(this.appliedCategory === "" ? Color.Black : Color.White)
+          .bindMenu(this.menuElementGenerator())
+      }
+        .width('90%')
+        .justifyContent(FlexAlign.End)
+        .margin({ bottom: 10 })
+      // 如果用户搜索无法命中，要提示用户
+      if(this.itemList.length === 0){
+        Column(){
+          if(this.appliedQuery.trim()==="" && this.appliedCategory===""){
+            Text('还没有物品，点右下角 + 添加')
+              .fontSize(14)
+              .fontColor(Color.Gray)
+          }
+          else{
+            Text("没有符合条件的结果")
+              .fontSize(14)
+              .fontColor(Color.Gray)
+          }
+        }
+        .layoutWeight(1)
+        .width('100%')
+        .justifyContent(FlexAlign.Center)
+      }
+      // 如果搜索命中了，渲染列表
+      else{
+        List(){
+          //ForEach第一个参数：要操作的数组
+          ForEach(this.itemList, (item:Item)=>{
+            ListItem(){
+              Column(){
+                // 第一排
+                Row(){
+                  Text(item.name)
+                    .fontSize(18).fontWeight(FontWeight.Bold)
+                  Text(item.category)
+                    .fontSize(12).fontColor(Color.White).backgroundColor(Color.Pink).padding({top:6,bottom:6,left:6,right:6}).borderRadius(10)
+                }
                 .width("100%")
                 .justifyContent(FlexAlign.SpaceBetween)
-              // 第二排
-              Text(`📍${item.location}`)
-                .margin({top:8,bottom:8})
-                .width("100%")
-                .fontSize(12)
-                .fontColor(Color.Gray)
-              // 第三排
-              Row() {
+                // 第二排
+                Text(`📍${item.location}`)
+                  .margin({top:8,bottom:8}).width("100%").fontSize(12).fontColor(Color.Gray)
+                // 第三排
                 Row() {
-                  Text(`数量:${item.count}`)
-                    .margin({ right: 15 })
-                    .fontSize(15)
-                  if (item.note) {
-                    Text(`备注:${item.note}`)
-                      .fontSize(15)
+                  Row() {
+                    Text(`数量:${item.count}`)
+                      .margin({ right: 15 }).fontSize(15)
+                    // 按钮：点击数量-1
+                    Button("-")
+                      .onClick(async()=>{await this.changeCountFn(item.id,-1)})
+                      .enabled(item.count > 1)
+                      .width(30).height(26).padding(0).backgroundColor(Color.Gray)
+                    // 按钮：点击数量+1
+                    Button("+")
+                      .onClick(async()=>{await this.changeCountFn(item.id,1)})
+                      .width(30).height(26).padding(0).margin({right:15}).backgroundColor(Color.Gray)
+                    // 如果有备注，UI显示出来
+                    if (item.note) {
+                      Text(`备注:${item.note}`)
+                        .fontSize(15)
+                    }
                   }
-                }
-                Button("删除")
-                  .fontSize(12)
-                  .height(26)
-                  .padding({ left: 8, right: 8 })
-                  .onClick(() => {
-                    AlertDialog.show({
-                      title:`确定删除`,
-                      message:`确定要删除${item.name}吗`,
-                      primaryButton:{
-                        value:"取消",
-                        action:()=>{}
-                      },
-                      secondaryButton:{
-                        value:'确定',
-                        action:async ()=>{
-                          await this.deleteFn(item.id)
+                  Button("删除")
+                    .fontSize(12).height(26).padding({ left: 8, right: 8 })
+                    .onClick(() => {
+                      AlertDialog.show({
+                        title:`确定删除`,
+                        message:`确定要删除${item.name}吗`,
+                        primaryButton:{
+                          value:"取消",
+                          action:()=>{}
+                        },
+                        secondaryButton:{
+                          value:'确定',
+                          action:async ()=>{
+                            await this.deleteFn(item.id)
+                          }
                         }
-                      }
+                      })
                     })
-                  })
-              }
+                }
                 .width("100%")
                 .justifyContent(FlexAlign.SpaceBetween)
                 .alignItems(VerticalAlign.Center)
-            }
+              }
               .width('100%')
               .padding(16)                    // 1. 内边距：让文字不要贴着卡片边缘
               .backgroundColor(Color.White)   // 2. 背景色：设置成白色，和整体的灰色背景（#F1F3F5）区分开
               .borderRadius(12)
               .shadow({radius: 4, color: '#1A000000',offsetY: 2})
-          }
+            }
             .margin({bottom:5,top:5})
             .gesture(  //长按编辑
               LongPressGesture()
                 .onAction(()=>{
                   this.idRecorder = item.id
                   this.editDialogController = new CustomDialogController({
-                    builder:()=>{this.editDialogBuilder()}
+                    builder:()=>{this.editDialogBuilder()},
+                    autoCancel:false,
                   })
                   this.editDialogController.open()
                 })
             )
-        },(item: Item) => JSON.stringify(item))
+          },(item: Item) => JSON.stringify(item))
+        }
+        .layoutWeight(1) //吃掉其他组件的剩余空间
       }
-      .layoutWeight(1) //吃掉其他组件的剩余空间
+      //展示列表栏
+
       // 新增物品按钮
       Button(`+`)
         .fontSize(`15`)

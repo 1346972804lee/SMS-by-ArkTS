@@ -122,15 +122,16 @@ export class StorageDb {
     await this.rdbStore.delete(predicates)
   }
 
-  // 搜索功能由内存层改到数据库层
-  async searchItems(keyword:string):Promise<Item[]>{
-    //使用说明：传进来的keyword不允许为空！
+  // 处理搜索功能和过滤功能
+  async dealSearchAndFilter(keyword:string,category:string):Promise<Item[]>{
     if(!this.rdbStore) return [];
     const kw = keyword.trim()
     const predicates = new relationalStore.RdbPredicates(TABLE_NAME)
-    predicates.contains('name',kw)
-      .or()
-      .contains('location',kw)
+    if(kw!=="") predicates.beginWrap().contains('name',kw).or().contains('location',kw).endWrap()
+    if(category!==""){
+      if(kw!=="") predicates.and()  // 如果搜索关键词不为空才能把筛选条件and上去，不然sql语句的第一个词就是and
+      predicates.equalTo("category",category)
+    }
 
     const resultSet:relationalStore.ResultSet = await this.rdbStore.query(predicates,COLUMNS)
     let list:Item[] = []
@@ -140,6 +141,11 @@ export class StorageDb {
       resultSet.close()
     }
     return list;
+  }
+
+  async changeCount(id:string, delta:number):Promise<void>{
+    if(!this.rdbStore) return
+    await this.rdbStore.executeSql(`UPDATE ${TABLE_NAME} SET count = MAX(1, count + ?) WHERE id = ?`, [delta, id])
   }
 
 }
