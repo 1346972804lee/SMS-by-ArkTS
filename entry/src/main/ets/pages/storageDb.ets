@@ -1,6 +1,6 @@
 import relationalStore from '@ohos.data.relationalStore';
 import { common } from '@kit.AbilityKit';
-import { Item, ItemCategory } from './ItemModel';
+import { Item, Category } from './ItemModel';
 
 const DB_NAME = 'home_storage.db';
 const TABLE_NAME = 'ITEMS';
@@ -27,9 +27,7 @@ const toItems = (resultSet:relationalStore.ResultSet):Item[] =>
     const count: number = resultSet.getLong(resultSet.getColumnIndex('count'));
     const categoryStr: string = resultSet.getString(resultSet.getColumnIndex('category'));
     const noteStr: string = resultSet.getString(resultSet.getColumnIndex('note'));
-    const item = new Item(id, name, location, count,
-      categoryStr as ItemCategory,
-      noteStr || undefined)
+    const item = new Item(id, name, location, count, categoryStr, noteStr || undefined)
     list.push(item)
   }
   return list

@@ -1,4 +1,4 @@
-import { Item, ItemCategory } from './ItemModel';
+import { Item ,Category } from './ItemModel';
 
 const isCountOk:(count:string)=>boolean = (count:string)=>{
   const temp = count.trim()
@@ -13,13 +13,26 @@ export struct addDialog{
   @State name: string = '';
   @State location: string = '';
   @State countText: string = '1';
-  @State category: ItemCategory = Object.values(ItemCategory)[0];
+  @State category: string = Category[0];
   @State note: string = '';
 
   // 定义添加物品函数
   // index里面把addFn已经交过来了，这里已经承接。我们后续给他塞参数即可
   addFn:(item:Item)=>Promise<void> = async ()=>{}
   closeFn:()=>void = ()=>{}  // 没有模拟器的找补办法
+
+  SelectCategoryMenuGenerator = ():MenuElement[] => {
+    const list:MenuElement[] = []
+    Category.forEach((v:string)=>{
+      list.push({
+        value:v,
+        action:()=>{
+          this.category = v
+        }
+      })
+    })
+    return list
+  }
 
   // 定义如何渲染
   build(){
@@ -48,17 +61,13 @@ export struct addDialog{
           .fontSize(11)
           .fontColor(Color.Red)
       }
-      // 第三行：类别 切换类别的按钮
+      // 第三行：类别 点击展示类别列表，选择类别
       Row({space:10}){
         Text(`${this.category}`)
           .layoutWeight(2)
-        Button(`点击以切换类别`)
+        Button(`点击以选择类别`)
           .layoutWeight(1)
-          .onClick(()=>{
-            const list = Object.values(ItemCategory)
-            let idx = list.indexOf(this.category)
-            this.category = list[(idx+1)%list.length]
-          })
+          .bindMenu(this.SelectCategoryMenuGenerator())// a menu generator
       }
       // 第四行：输入备注
       TextInput({placeholder:`备注`})
@@ -93,7 +102,7 @@ export struct editdialog{
   @State name: string = '';
   @State location: string = '';
   @State countText: string = '1';
-  @State category: ItemCategory = Object.values(ItemCategory)[0];
+  @State category: string = Category[0];
   @State note: string = '';
   closeFn:()=>void = ()=>{}
   editFn:(item:Item)=>Promise<void> = async ()=>{}
@@ -108,6 +117,19 @@ export struct editdialog{
       this.category = this.targetItem.category;
       this.note = this.targetItem.note ?? '';
     }
+  }
+
+  SelectCategoryMenuGenerator = ():MenuElement[] => {
+    const list:MenuElement[] = []
+    Category.forEach((v:string)=>{
+      list.push({
+        value:v,
+        action:()=>{
+          this.category = v
+        }
+      })
+    })
+    return list
   }
 
   build(){
@@ -139,13 +161,9 @@ export struct editdialog{
       Row({space:10}){
         Text(`${this.category}`)
           .layoutWeight(2)
-        Button(`点击以切换类别`)
+        Button(`点击以选择类别`)
           .layoutWeight(1)
-          .onClick(()=>{
-            const list = Object.values(ItemCategory)
-            let idx = list.indexOf(this.category)
-            this.category = list[(idx+1)%list.length]
-          })
+          .bindMenu(this.SelectCategoryMenuGenerator()) // 切换类别列表
       }
       // 第四行：输入备注
       TextInput({placeholder:`输入物品备注`, text:this.note})
